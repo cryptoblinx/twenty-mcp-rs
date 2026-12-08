@@ -1,5 +1,7 @@
 # twenty-mcp-rs
 
+![twenty-mcp-rs cover](assets/cover.jpg)
+
 Read-only MCP server for one [Twenty CRM](https://github.com/twentyhq/twenty) workspace. It speaks MCP over stdio and only issues `GET` requests to Twenty's REST API, so it cannot create, update or delete records no matter what the API key itself allows. Redirects are not followed, and the API key is redacted from errors and logs.
 
 ## Configure
