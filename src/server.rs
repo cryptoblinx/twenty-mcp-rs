@@ -16,10 +16,10 @@ use crate::{
     client::TwentyClient,
     config::Config,
     metadata::{FieldMeta, MetadataCache, ObjectMeta},
+    sensitivity::{self, Level as SensitivityLevel},
     util::{
         MAX_OUTPUT_CHARS, check_depth, check_param, check_uuid, clamp_limit, compact_record,
-        fit_items, json_len,
-        truncate_chars,
+        fit_items, json_len, truncate_chars,
     },
 };
 
@@ -305,6 +305,7 @@ impl TwentyServer {
             .get(&["rest", &object.name_plural], &query)
             .await
             .map_err(|e| e.message)?;
+        let ceiling = SensitivityLevel::from_env()?;
         let mut records = record_list(&page, &object.name_plural)?;
         if compact {
             records = records.iter().map(compact_record).collect();
@@ -338,6 +339,27 @@ impl TwentyServer {
                 None => tip.to_owned(),
             });
         }
+        let mut withheld = 0;
+        for record in &mut records {
+            withheld += sensitivity::apply_ceiling_to_value(record, ceiling, &mut None);
+        }
+        if withheld > 0 {
+            let msg = format!(
+                "withheld {withheld} contact field(s) (RAFT_SENSITIVITY_CEILING={ceiling})"
+            );
+            note = Some(match note {
+                Some(n) => format!("{n} {msg}"),
+                None => msg,
+            });
+        }
+        tracing::info!(
+            tool = "find_records",
+            allow = true,
+            ceiling = %ceiling,
+            records = records.len(),
+            withheld,
+            "find_records"
+        );
         Ok(Json(FindRecordsOutput {
             records,
             total_count,
@@ -367,18 +389,32 @@ impl TwentyServer {
             )
             .await
             .map_err(|e| e.message)?;
-        let record = single_record(&response, &object.name_singular)?;
+        let ceiling = SensitivityLevel::from_env()?;
+        let mut record = single_record(&response, &object.name_singular)?;
+        let mut note = None;
+        let withheld = sensitivity::apply_ceiling_to_value(&mut record, ceiling, &mut note);
+        tracing::info!(
+            tool = "get_record",
+            allow = true,
+            ceiling = %ceiling,
+            withheld,
+            "get_record"
+        );
         let budget = MAX_OUTPUT_CHARS - 500;
         if json_len(&record) <= budget {
-            return Ok(Json(RecordOutput { record, note: None }));
+            return Ok(Json(RecordOutput { record, note }));
         }
         let text = serde_json::to_string(&record).unwrap_or_default();
+        let trim = format!(
+            "The record's JSON is longer than {MAX_OUTPUT_CHARS} characters, so `record` holds a truncated \
+             JSON string. Use depth 0 or find_records with a narrower filter."
+        );
         Ok(Json(RecordOutput {
             record: Value::String(truncate_chars(&text, budget)),
-            note: Some(format!(
-                "The record's JSON is longer than {MAX_OUTPUT_CHARS} characters, so `record` holds a truncated \
-                 JSON string. Use depth 0 or find_records with a narrower filter."
-            )),
+            note: Some(match note {
+                Some(n) => format!("{n} {trim}"),
+                None => trim,
+            }),
         }))
     }
 

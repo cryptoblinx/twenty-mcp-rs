@@ -6,6 +6,7 @@
 pub mod client;
 pub mod config;
 pub mod metadata;
+pub mod sensitivity;
 pub mod server;
 pub mod util;
 

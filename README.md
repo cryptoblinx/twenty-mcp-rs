@@ -11,6 +11,16 @@ Read-only MCP server for one [Twenty CRM](https://github.com/twentyhq/twenty) wo
 | `TWENTY_API_URL` | yes | Workspace origin, for example `http://127.0.0.1:3000`. No user, password, query or fragment. |
 | `TWENTY_API_KEY` | yes | Bearer key. Never put it in a file that gets committed. |
 | `TWENTY_TIMEOUT_SECS` | no | 1–600, default 15. |
+| `RAFT_SENSITIVITY_CEILING` | no | `public` \| `internal` (default) \| `restricted`. See below. |
+
+### Sensitivity field map
+
+Honors Agent Raft [`RAFT_SENSITIVITY_CEILING`](https://github.com/cryptoblinx/agent-raft/blob/master/SECURITY.md) on `find_records` / `get_record`:
+
+| Ceiling | Behavior |
+| --- | --- |
+| `public` | **Omit** email/phone-like keys (`emails`, `primaryEmail`, `phones`, …) from LLM-facing JSON; short `note` when withheld |
+| `internal` / `restricted` | No contact-field omit (still GET-only + output caps) |
 
 Cursor, with placeholders (replace them; do not paste a real key into the repo):
 
@@ -21,7 +31,8 @@ Cursor, with placeholders (replace them; do not paste a real key into the repo):
       "command": "twenty-mcp-rs",
       "env": {
         "TWENTY_API_URL": "http://127.0.0.1:3000",
-        "TWENTY_API_KEY": "<workspace-api-key>"
+        "TWENTY_API_KEY": "<workspace-api-key>",
+        "RAFT_SENSITIVITY_CEILING": "public"
       }
     }
   }
